@@ -1001,5 +1001,6 @@ CMakeFiles/GPU-path-tracing.dir/src/main.cpp.o: \
   /Users/gabe/Documents/course/418/GPU-path-tracing/src/ray.h \
   /Users/gabe/Documents/course/418/GPU-path-tracing/src/camera.h \
   /Users/gabe/Documents/course/418/GPU-path-tracing/src/hittable.h \
+  /Users/gabe/Documents/course/418/GPU-path-tracing/src/material.h \
   /Users/gabe/Documents/course/418/GPU-path-tracing/src/hittable_list.h \
   /Users/gabe/Documents/course/418/GPU-path-tracing/src/sphere.h

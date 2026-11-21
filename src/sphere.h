@@ -7,8 +7,11 @@ class sphere : public hittable {
     private:
         point3 center;
         double radius;
+        shared_ptr<material> mat;
+        
     public: 
-        sphere(const point3& center, double radius) : center(center), radius(std::fmax(0,radius)) {}
+        sphere(const point3& center, double radius, shared_ptr<material> mat)
+          : center(center), radius(std::fmax(0,radius)), mat(mat) {}
 
         // Return's true if ray r hits circle between steps tmin and tmax
         bool hit(const ray& r, interval ray_t, hit_record& rec) const override {
@@ -33,9 +36,10 @@ class sphere : public hittable {
             }
 
             rec.t = root;
-            rec.point = r.at(rec.t);
-            vec3 outward_normal = (rec.point - center) / radius;
+            rec.p = r.at(rec.t);
+            vec3 outward_normal = (rec.p - center) / radius;
             rec.set_face_normal(r, outward_normal);
+            rec.mat = mat;
 
             return true;
         }

@@ -1002,6 +1002,7 @@ CMakeFiles/GPU-path-tracing.dir/src/main.cpp.o: /Users/gabe/Documents/course/418
   /Users/gabe/Documents/course/418/GPU-path-tracing/src/hittable.h \
   /Users/gabe/Documents/course/418/GPU-path-tracing/src/hittable_list.h \
   /Users/gabe/Documents/course/418/GPU-path-tracing/src/interval.h \
+  /Users/gabe/Documents/course/418/GPU-path-tracing/src/material.h \
   /Users/gabe/Documents/course/418/GPU-path-tracing/src/ray.h \
   /Users/gabe/Documents/course/418/GPU-path-tracing/src/sphere.h \
   /Users/gabe/Documents/course/418/GPU-path-tracing/src/vec3.h
@@ -2946,6 +2947,8 @@ CMakeFiles/GPU-path-tracing.dir/src/main.cpp.o: /Users/gabe/Documents/course/418
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__fwd/byte.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__condition_variable/condition_variable.h:
+
+/Users/gabe/Documents/course/418/GPU-path-tracing/src/material.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__math/hyperbolic_functions.h:
 
