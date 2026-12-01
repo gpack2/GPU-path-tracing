@@ -1,3 +1,0 @@
-/Users/gabe/Documents/course/418/GPU-path-tracing/build/CMakeFiles/GPU-path-tracing.dir
-/Users/gabe/Documents/course/418/GPU-path-tracing/build/CMakeFiles/edit_cache.dir
-/Users/gabe/Documents/course/418/GPU-path-tracing/build/CMakeFiles/rebuild_cache.dir
