@@ -1,4 +1,4 @@
-#include "common.h"
+#include "shared/common.h"
 
 #include "camera.h"
 #include "hittable.h"
