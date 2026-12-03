@@ -1,7 +1,7 @@
 #include <cuda_runtime.h>
 
+#include "cuda/scene.cuh"
 #include "shared/common.h"
-#include "shared/sphere_intersection.h"
 
 #include <cfloat>
 #include <vector>
@@ -13,15 +13,11 @@ struct Camera {
     vec3 pixel_delta_v;
 };
 
-struct Sphere {
-    point3 center;
-    double radius;
-};
-
-__device__ color ray_color(const ray& r, const Sphere& sphere) {
-    double hit_t;
-    if (intersect_sphere(r, sphere.center, sphere.radius, 0.001, DBL_MAX, hit_t)) {
-        const point3 hit_point = r.at(hit_t);
+__device__ color ray_color(const ray& r, SceneView scene) {
+    Hit hit;
+    if (closest_hit(r, scene, 0.001, DBL_MAX, hit)) {
+        const Sphere& sphere = scene.spheres[hit.sphere_index];
+        const point3 hit_point = r.at(hit.t);
         const vec3 normal = (hit_point - sphere.center) / sphere.radius;
         return 0.5 * (normal + color(1.0, 1.0, 1.0));
     }
@@ -39,7 +35,7 @@ __device__ uchar3 to_rgb_bytes(const color& pixel) {
     );
 }
 
-__global__ void render_scene(uchar3* pixels, int width, int height, Camera camera, Sphere sphere) {
+__global__ void render_scene(uchar3* pixels, int width, int height, Camera camera, SceneView scene) {
     const int index = blockIdx.x * blockDim.x + threadIdx.x;
     if (index >= width * height) {
         return;
@@ -52,7 +48,7 @@ __global__ void render_scene(uchar3* pixels, int width, int height, Camera camer
                               + x * camera.pixel_delta_u
                               + y * camera.pixel_delta_v;
     const ray r(camera.center, pixel_center - camera.center);
-    pixels[index] = to_rgb_bytes(ray_color(r, sphere));
+    pixels[index] = to_rgb_bytes(ray_color(r, scene));
 }
 
 bool check_cuda(cudaError_t status, const char* operation) {
@@ -64,12 +60,28 @@ bool check_cuda(cudaError_t status, const char* operation) {
     return false;
 }
 
+bool render_frame(std::vector<uchar3>& pixels, int width, int height,
+                  const Camera& camera, SceneView scene) {
+    constexpr int threads_per_block = 128;
+    const int blocks = (width * height + threads_per_block - 1) / threads_per_block;
+    const auto framebuffer_bytes = pixels.size() * sizeof(uchar3);
+    uchar3* device_pixels = nullptr;
+    if (!check_cuda(cudaMalloc(&device_pixels, framebuffer_bytes), "Allocate framebuffer")) {
+        return false;
+    }
+
+    render_scene<<<blocks, threads_per_block>>>(device_pixels, width, height, camera, scene);
+    // The blocking copy waits for the kernel to finish before reading the pixels.
+    const bool rendered = check_cuda(cudaGetLastError(), "Launch render kernel") &&
+        check_cuda(cudaMemcpy(pixels.data(), device_pixels, framebuffer_bytes,
+                              cudaMemcpyDeviceToHost), "Copy framebuffer");
+    const bool freed = check_cuda(cudaFree(device_pixels), "Free framebuffer");
+    return rendered && freed;
+}
+
 int main() {
     constexpr int width = 160;
     constexpr int height = 90;
-    constexpr int pixel_count = width * height;
-    constexpr int threads_per_block = 128;
-    constexpr int blocks = (pixel_count + threads_per_block - 1) / threads_per_block;
 
     constexpr double focal_length = 1.0;
     constexpr double viewport_height = 2.0;
@@ -84,21 +96,23 @@ int main() {
                                       - viewport_u / 2 - viewport_v / 2;
     const point3 pixel00_loc = viewport_upper_left + 0.5 * (pixel_delta_u + pixel_delta_v);
     const Camera camera{camera_center, pixel00_loc, pixel_delta_u, pixel_delta_v};
-    const Sphere sphere{point3(0, 0, -1), 0.5};
+    const Sphere spheres[] = {
+        {point3(0, 0, -1), 0.5},
+        {point3(0.85, 0.25, -2.0), 0.65},
+    };
+    constexpr int sphere_count = sizeof(spheres) / sizeof(spheres[0]);
 
-    std::vector<uchar3> pixels(pixel_count);
-    const auto framebuffer_bytes = pixels.size() * sizeof(uchar3);
-    uchar3* device_pixels = nullptr;
-    if (!check_cuda(cudaMalloc(&device_pixels, framebuffer_bytes), "Allocate framebuffer")) {
+    std::vector<uchar3> pixels(width * height);
+    Sphere* device_spheres = nullptr;
+    if (!check_cuda(cudaMalloc(&device_spheres, sizeof(spheres)), "Allocate scene")) {
         return 1;
     }
 
-    render_scene<<<blocks, threads_per_block>>>(device_pixels, width, height, camera, sphere);
-    // The blocking copy waits for the kernel to finish before reading the pixels.
-    const bool rendered = check_cuda(cudaGetLastError(), "Launch render kernel") &&
-        check_cuda(cudaMemcpy(pixels.data(), device_pixels, framebuffer_bytes,
-                              cudaMemcpyDeviceToHost), "Copy framebuffer");
-    const bool freed = check_cuda(cudaFree(device_pixels), "Free framebuffer");
+    const SceneView scene{device_spheres, sphere_count};
+    const bool rendered = check_cuda(cudaMemcpy(device_spheres, spheres, sizeof(spheres),
+                                                 cudaMemcpyHostToDevice), "Upload scene") &&
+        render_frame(pixels, width, height, camera, scene);
+    const bool freed = check_cuda(cudaFree(device_spheres), "Free scene");
     if (!rendered || !freed) {
         return 1;
     }
