@@ -19,7 +19,7 @@ public:
     RT_HOST_DEVICE double z() const { return e[2]; }
 
     vec3 operator-() const { return vec3(-e[0], -e[1], -e[2]); }
-    double operator[](int i) const { return e[i]; }
+    RT_HOST_DEVICE double operator[](int i) const { return e[i]; }
     double& operator[](int i) { return e[i]; }
 
     vec3& operator+=(const vec3& v) {
