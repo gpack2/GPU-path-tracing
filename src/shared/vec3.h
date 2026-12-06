@@ -18,11 +18,11 @@ public:
     RT_HOST_DEVICE double y() const { return e[1]; }
     RT_HOST_DEVICE double z() const { return e[2]; }
 
-    vec3 operator-() const { return vec3(-e[0], -e[1], -e[2]); }
+    RT_HOST_DEVICE vec3 operator-() const { return vec3(-e[0], -e[1], -e[2]); }
     RT_HOST_DEVICE double operator[](int i) const { return e[i]; }
     double& operator[](int i) { return e[i]; }
 
-    vec3& operator+=(const vec3& v) {
+    RT_HOST_DEVICE vec3& operator+=(const vec3& v) {
         e[0] += v.e[0];
         e[1] += v.e[1];
         e[2] += v.e[2];
@@ -48,7 +48,7 @@ public:
         return e[0]*e[0] + e[1]*e[1] + e[2]*e[2];
     }
 
-    bool near_zero() const {
+    RT_HOST_DEVICE bool near_zero() const {
         // Return true if the vector is close to zero in all dimensions.
         auto s = 1e-8;
         return (std::fabs(e[0]) < s) && (std::fabs(e[1]) < s) && (std::fabs(e[2]) < s);
@@ -81,7 +81,7 @@ RT_HOST_DEVICE inline vec3 operator-(const vec3& u, const vec3& v) {
     return vec3(u.e[0] - v.e[0], u.e[1] - v.e[1], u.e[2] - v.e[2]);
 }
 
-inline vec3 operator*(const vec3& u, const vec3& v) {
+RT_HOST_DEVICE inline vec3 operator*(const vec3& u, const vec3& v) {
     return vec3(u.e[0] * v.e[0], u.e[1] * v.e[1], u.e[2] * v.e[2]);
 }
 

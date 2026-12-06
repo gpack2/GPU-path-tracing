@@ -1,0 +1,97 @@
+#ifndef CUDA_RENDER_CUH
+#define CUDA_RENDER_CUH
+
+#include <cuda_runtime.h>
+
+#include "path.cuh"
+
+struct Camera {
+    point3 center;
+    point3 pixel00_loc;
+    vec3 pixel_delta_u;
+    vec3 pixel_delta_v;
+};
+
+struct RenderSettings {
+    int width;
+    int height;
+    int samples_per_pixel;
+    int max_depth;
+};
+
+inline Camera make_camera(RenderSettings settings) {
+    const double focal_length = 1.0;
+    const double viewport_height = 2.0;
+    const double viewport_width = viewport_height * settings.width / settings.height;
+    const point3 camera_center(0, 0, 0);
+    const vec3 viewport_u(viewport_width, 0, 0);
+    const vec3 viewport_v(0, -viewport_height, 0);
+    const vec3 pixel_delta_u = viewport_u / settings.width;
+    const vec3 pixel_delta_v = viewport_v / settings.height;
+
+    const point3 viewport_upper_left = camera_center - vec3(0, 0, focal_length)
+                                      - viewport_u / 2 - viewport_v / 2;
+    const point3 pixel00_loc = viewport_upper_left + 0.5 * (pixel_delta_u + pixel_delta_v);
+    return Camera{camera_center, pixel00_loc, pixel_delta_u, pixel_delta_v};
+}
+
+__device__ inline ray sample_camera_ray(const Camera& camera, int x, int y, std::uint32_t& state) {
+    const double sample_x = x + path_random(state) - 0.5;
+    const double sample_y = y + path_random(state) - 0.5;
+    const point3 pixel_sample = camera.pixel00_loc
+                              + sample_x * camera.pixel_delta_u
+                              + sample_y * camera.pixel_delta_v;
+    return ray(camera.center, pixel_sample - camera.center);
+}
+
+__device__ inline uchar3 to_rgb_bytes(const color& pixel) {
+    return make_uchar3(color_to_byte(pixel.x()), color_to_byte(pixel.y()), color_to_byte(pixel.z()));
+}
+
+template <bool count_activity>
+__global__ void render_scene(uchar3* pixels, RenderSettings settings, Camera camera,
+                             SceneView scene, BvhView bvh, unsigned int* active_paths) {
+    const int index = blockIdx.x * blockDim.x + threadIdx.x;
+    const int pixel_count = settings.width * settings.height;
+    if (index >= pixel_count) {
+        return;
+    }
+
+    const int x = index % settings.width;
+    const int y = index / settings.width;
+    PathState path{};
+    path.pixel_index = index;
+
+    color sum;
+    for (int sample = 0; sample < settings.samples_per_pixel; ++sample) {
+        const auto sample_id = static_cast<std::uint32_t>(sample) * pixel_count + index;
+        path.random_state = path_seed(sample_id);
+        path.current_ray = sample_camera_ray(camera, x, y, path.random_state);
+        path.throughput = color(1, 1, 1);
+        path.remaining_depth = settings.max_depth;
+
+        color contribution;
+        while (true) {
+            if (count_activity) {
+                const int depth = settings.max_depth - path.remaining_depth;
+                atomicAdd(&active_paths[depth], 1u);
+            }
+            if (!advance_path(path, scene, bvh, contribution)) {
+                break;
+            }
+        }
+        sum += contribution;
+    }
+    pixels[path.pixel_index] = to_rgb_bytes(sum / settings.samples_per_pixel);
+}
+
+template <bool count_activity = false>
+inline void launch_render(uchar3* pixels, RenderSettings settings, const Camera& camera,
+                          SceneView scene, BvhView bvh, unsigned int* active_paths = nullptr) {
+    constexpr int threads_per_block = 128;
+    const int blocks = (settings.width * settings.height + threads_per_block - 1) / threads_per_block;
+    render_scene<count_activity><<<blocks, threads_per_block>>>(pixels, settings, camera,
+                                                               scene, bvh, active_paths);
+}
+
+#endif

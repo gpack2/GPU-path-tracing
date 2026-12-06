@@ -3,10 +3,21 @@
 
 #include "../shared/sphere_intersection.h"
 
+#include <array>
+
 struct Sphere {
     point3 center;
     double radius;
+    color albedo;
 };
+
+inline std::array<Sphere, 3> demo_spheres() {
+    return {{
+        {point3(0, 0, -1), 0.5, color(0.72, 0.30, 0.23)},
+        {point3(0.85, 0.25, -2.0), 0.65, color(0.26, 0.53, 0.78)},
+        {point3(0, -100.5, -1), 100.0, color(0.72, 0.72, 0.64)},
+    }};
+}
 
 struct SceneView {
     const Sphere* spheres;
