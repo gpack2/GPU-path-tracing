@@ -43,13 +43,18 @@ struct BvhView {
     std::size_t node_count;
 };
 
+template <bool count_traversal = false>
 RT_HOST_DEVICE inline bool bvh_closest_hit(const ray& r, SceneView scene, BvhView bvh,
-                                           double t_min, double t_max, Hit& hit) {
+                                           double t_min, double t_max, Hit& hit,
+                                           TraversalCounts* counts = nullptr) {
     double closest_t = t_max;
     int closest_index = -1;
     std::size_t index = 0;
     while (index < bvh.node_count) {
         const BvhNode& node = bvh.nodes[index];
+        if (count_traversal) {
+            ++counts->box_tests;
+        }
         if (!node.bounds.hit(r, t_min, closest_t)) {
             index = node.escape_index;
             continue;
@@ -58,6 +63,9 @@ RT_HOST_DEVICE inline bool bvh_closest_hit(const ray& r, SceneView scene, BvhVie
         if (node.sphere_index >= 0) {
             const Sphere& sphere = scene.spheres[node.sphere_index];
             double t;
+            if (count_traversal) {
+                ++counts->sphere_tests;
+            }
             // Preserve scene order for equal-distance hits.
             if (intersect_sphere(r, sphere.center, sphere.radius, t_min, t_max, t) &&
                 (t < closest_t || (t == closest_t && node.sphere_index < closest_index))) {

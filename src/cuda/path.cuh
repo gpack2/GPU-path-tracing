@@ -51,8 +51,9 @@ RT_HOST_DEVICE inline color sky_color(const ray& r) {
 }
 
 // Return true if the path scattered. On termination, write its sample contribution.
+template <bool count_traversal = false>
 RT_HOST_DEVICE inline bool advance_path(PathState& path, SceneView scene, BvhView bvh,
-                                        color& contribution) {
+                                        color& contribution, TraversalCounts* counts = nullptr) {
     if (path.remaining_depth <= 0) {
         contribution = color();
         return false;
@@ -61,8 +62,8 @@ RT_HOST_DEVICE inline bool advance_path(PathState& path, SceneView scene, BvhVie
     Hit hit;
     const ray& r = path.current_ray;
     const bool found = bvh.node_count == 0
-        ? closest_hit(r, scene, 0.001, DBL_MAX, hit)
-        : bvh_closest_hit(r, scene, bvh, 0.001, DBL_MAX, hit);
+        ? closest_hit<count_traversal>(r, scene, 0.001, DBL_MAX, hit, counts)
+        : bvh_closest_hit<count_traversal>(r, scene, bvh, 0.001, DBL_MAX, hit, counts);
     if (!found) {
         contribution = path.throughput * sky_color(r);
         return false;

@@ -29,12 +29,21 @@ struct Hit {
     int sphere_index;
 };
 
+struct TraversalCounts {
+    unsigned int box_tests;
+    unsigned int sphere_tests;
+};
+
+template <bool count_traversal = false>
 RT_HOST_DEVICE inline bool closest_hit(const ray& r, SceneView scene, double t_min,
-                                       double t_max, Hit& hit) {
+                                       double t_max, Hit& hit, TraversalCounts* counts = nullptr) {
     bool found = false;
     for (int index = 0; index < scene.sphere_count; ++index) {
         const Sphere& sphere = scene.spheres[index];
         double t;
+        if (count_traversal) {
+            ++counts->sphere_tests;
+        }
         if (intersect_sphere(r, sphere.center, sphere.radius, t_min, t_max, t)) {
             // Subsequent candidates must be closer than this hit.
             t_max = t;

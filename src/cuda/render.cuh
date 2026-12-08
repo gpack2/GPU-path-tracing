@@ -19,6 +19,11 @@ struct RenderSettings {
     int max_depth;
 };
 
+struct TraversalTotals {
+    unsigned long long box_tests;
+    unsigned long long sphere_tests;
+};
+
 inline Camera make_camera(RenderSettings settings) {
     const double focal_length = 1.0;
     const double viewport_height = 2.0;
@@ -48,9 +53,10 @@ __device__ inline uchar3 to_rgb_bytes(const color& pixel) {
     return make_uchar3(color_to_byte(pixel.x()), color_to_byte(pixel.y()), color_to_byte(pixel.z()));
 }
 
-template <bool count_activity>
+template <bool collect_stats>
 __global__ void render_scene(uchar3* pixels, RenderSettings settings, Camera camera,
-                             SceneView scene, BvhView bvh, unsigned int* active_paths) {
+                             SceneView scene, BvhView bvh, unsigned int* active_paths,
+                             TraversalTotals* traversal_totals) {
     const int index = blockIdx.x * blockDim.x + threadIdx.x;
     const int pixel_count = settings.width * settings.height;
     if (index >= pixel_count) {
@@ -61,6 +67,7 @@ __global__ void render_scene(uchar3* pixels, RenderSettings settings, Camera cam
     const int y = index / settings.width;
     PathState path{};
     path.pixel_index = index;
+    TraversalCounts traversal{};
 
     color sum;
     for (int sample = 0; sample < settings.samples_per_pixel; ++sample) {
@@ -72,26 +79,31 @@ __global__ void render_scene(uchar3* pixels, RenderSettings settings, Camera cam
 
         color contribution;
         while (true) {
-            if (count_activity) {
+            if (collect_stats) {
                 const int depth = settings.max_depth - path.remaining_depth;
                 atomicAdd(&active_paths[depth], 1u);
             }
-            if (!advance_path(path, scene, bvh, contribution)) {
+            if (!advance_path<collect_stats>(path, scene, bvh, contribution, &traversal)) {
                 break;
             }
         }
         sum += contribution;
     }
     pixels[path.pixel_index] = to_rgb_bytes(sum / settings.samples_per_pixel);
+    if (collect_stats) {
+        atomicAdd(&traversal_totals->box_tests, static_cast<unsigned long long>(traversal.box_tests));
+        atomicAdd(&traversal_totals->sphere_tests, static_cast<unsigned long long>(traversal.sphere_tests));
+    }
 }
 
-template <bool count_activity = false>
+template <bool collect_stats = false>
 inline void launch_render(uchar3* pixels, RenderSettings settings, const Camera& camera,
-                          SceneView scene, BvhView bvh, unsigned int* active_paths = nullptr) {
+                          SceneView scene, BvhView bvh, unsigned int* active_paths = nullptr,
+                          TraversalTotals* traversal_totals = nullptr) {
     constexpr int threads_per_block = 128;
     const int blocks = (settings.width * settings.height + threads_per_block - 1) / threads_per_block;
-    render_scene<count_activity><<<blocks, threads_per_block>>>(pixels, settings, camera,
-                                                               scene, bvh, active_paths);
+    render_scene<collect_stats><<<blocks, threads_per_block>>>(pixels, settings, camera,
+                                                              scene, bvh, active_paths, traversal_totals);
 }
 
 #endif
