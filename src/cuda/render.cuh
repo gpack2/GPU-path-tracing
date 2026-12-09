@@ -53,6 +53,13 @@ __device__ inline uchar3 to_rgb_bytes(const color& pixel) {
     return make_uchar3(color_to_byte(pixel.x()), color_to_byte(pixel.y()), color_to_byte(pixel.z()));
 }
 
+__device__ inline PathState start_path(const Camera& camera, int x, int y, int pixel_index,
+                                       std::uint32_t sample_id, int max_depth) {
+    auto state = path_seed(sample_id);
+    const ray r = sample_camera_ray(camera, x, y, state);
+    return PathState{r, color(1, 1, 1), state, pixel_index, max_depth};
+}
+
 template <bool collect_stats>
 __global__ void render_scene(uchar3* pixels, RenderSettings settings, Camera camera,
                              SceneView scene, BvhView bvh, unsigned int* active_paths,
@@ -65,17 +72,12 @@ __global__ void render_scene(uchar3* pixels, RenderSettings settings, Camera cam
 
     const int x = index % settings.width;
     const int y = index / settings.width;
-    PathState path{};
-    path.pixel_index = index;
     TraversalCounts traversal{};
 
     color sum;
     for (int sample = 0; sample < settings.samples_per_pixel; ++sample) {
         const auto sample_id = static_cast<std::uint32_t>(sample) * pixel_count + index;
-        path.random_state = path_seed(sample_id);
-        path.current_ray = sample_camera_ray(camera, x, y, path.random_state);
-        path.throughput = color(1, 1, 1);
-        path.remaining_depth = settings.max_depth;
+        PathState path = start_path(camera, x, y, index, sample_id, settings.max_depth);
 
         color contribution;
         while (true) {
@@ -89,7 +91,7 @@ __global__ void render_scene(uchar3* pixels, RenderSettings settings, Camera cam
         }
         sum += contribution;
     }
-    pixels[path.pixel_index] = to_rgb_bytes(sum / settings.samples_per_pixel);
+    pixels[index] = to_rgb_bytes(sum / settings.samples_per_pixel);
     if (collect_stats) {
         atomicAdd(&traversal_totals->box_tests, static_cast<unsigned long long>(traversal.box_tests));
         atomicAdd(&traversal_totals->sphere_tests, static_cast<unsigned long long>(traversal.sphere_tests));
