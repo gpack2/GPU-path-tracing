@@ -6,6 +6,8 @@
 
 #include <vector>
 
+constexpr int gallery_mirror_index = 1;  // First sphere after the ground.
+
 inline std::vector<Sphere> gallery_spheres() {
     constexpr double ground_radius = 200.0;
     const point3 ground_center(0, -ground_radius, -2.5);
@@ -52,18 +54,19 @@ inline std::vector<Sphere> gallery_spheres() {
 }
 
 inline Camera gallery_camera(RenderSettings settings) {
-    const point3 center(5.9, 3.35, 6.5);
-    const point3 target(0, 0.73, -2.35);
-    const vec3 w = unit_vector(center - target);
-    const vec3 u = unit_vector(cross(vec3(0, 1, 0), w));
-    const vec3 v = cross(w, u);
-    const double viewport_height = 2 * std::tan(degrees_to_radians(35.0) / 2.0);
-    const vec3 viewport_u = (viewport_height * settings.width / settings.height) * u;
-    const vec3 viewport_v = -viewport_height * v;
-    const vec3 pixel_u = viewport_u / settings.width;
-    const vec3 pixel_v = viewport_v / settings.height;
-    const point3 first = center - w - viewport_u / 2 - viewport_v / 2 + 0.5 * (pixel_u + pixel_v);
-    return Camera{center, first, pixel_u, pixel_v};
+    return look_at_camera(settings, point3(5.9, 3.35, 6.5), point3(0, 0.73, -2.35), 35.0);
+}
+
+inline Camera gallery_orbit_camera(RenderSettings settings, const point3& mirror_center,
+                                   int frame, int frame_count) {
+    // Rotate the opening camera position around the mirror's vertical axis.
+    const vec3 offset = point3(5.9, 3.35, 6.5) - mirror_center;
+    const double angle = (2.0 * pi * frame) / frame_count;
+    const double cosine = std::cos(angle);
+    const double sine = std::sin(angle);
+    const vec3 rotated(offset.x() * cosine + offset.z() * sine, offset.y(),
+                       offset.z() * cosine - offset.x() * sine);
+    return look_at_camera(settings, mirror_center + rotated, mirror_center, 35.0);
 }
 
 #endif
