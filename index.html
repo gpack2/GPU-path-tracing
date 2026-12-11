@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>A Path Tracing Renderer using CUDA — 15-418 Final Project</title>
+<title>GPU Path Tracing — 15-418 Final Project</title>
 <link rel="canonical" href="https://gpack2.github.io/GPU-path-tracing/">
 <style>
 body { margin: 40px auto; padding: 0 20px; max-width: 850px; background: #fff; color: #000; font: 16px/1.6 Arial, sans-serif; }
@@ -11,6 +11,10 @@ h1 { font-size: 30px; line-height: 1.2; margin-bottom: 8px; }
 h2 { margin-top: 30px; font-size: 23px; }
 h3 { margin-top: 24px; font-size: 18px; }
 p, ul { margin: 12px 0; }
+figure { margin: 24px 0; }
+figure img { display: block; max-width: 100%; height: auto; margin-inline: auto; }
+.report-links { margin-block: 0 24px; }
+#proposal { margin-top: 40px; padding-top: 16px; border-top: 1px solid #ddd; }
 li { margin: 6px 0; }
 a { color: #0000ee; overflow-wrap: anywhere; }
 table { width: 100%; border-collapse: collapse; }
@@ -22,13 +26,110 @@ tbody th { white-space: nowrap; }
 </head>
 <body>
 <main>
-<h1>A Path Tracing Renderer using CUDA</h1>
-<p>15-418 Final Project<br>Gabe Pacella (gpacell2)</p>
-<p><a href="https://gpack2.github.io/GPU-path-tracing/">https://gpack2.github.io/GPU-path-tracing/</a></p>
-<section id="final-report">
-<h2>Final report</h2>
-<p><a href="final-report.pdf">Read the final report (PDF)</a></p>
-</section>
+<nav class="report-links" aria-label="Report links">
+<a href="final-report.pdf">Download PDF</a> · <a href="#proposal">Project proposal</a>
+</nav>
+<article id="433166fd-1468-800b-9844-c3f3f861f950" class="report">
+<header>
+<h1 class="page-title" dir="auto">GPU Path Tracing</h1>
+<p class="page-description" dir="auto">
+</p>
+</header>
+<div class="page-body">
+<p id="433166fd-1468-80a1-aa7e-ff25c6742e48" class="" dir="auto">Final Project Report</p>
+<p id="433166fd-1468-800c-a471-cf0caebc34f6" class="" dir="auto">Gabe Pacella - Carnegie Mellon University - 15-418 - Fall 2026</p>
+<p id="433166fd-1468-805a-8a6f-c54a3cf0bc01" class="" dir="auto"><a href="https://gpack2.github.io/GPU-path-tracing/">gpack2.github.io/GPU-path-tracing</a>
+</p>
+<figure id="433166fd-1468-805b-ae0a-f36f5f6e0d48" class="image" dir="ltr"><a href="assets/final-report/dense-gallery-cover.png"><img style="width:703.984375px" src="assets/final-report/dense-gallery-cover.png" alt="A field of diffuse spheres around two large metal mirrors"/></a>
+</figure>
+<h2 id="433166fd-1468-80cf-92b3-cb3a02b325f1" class="" dir="auto">Summary</h2>
+<p id="433166fd-1468-800d-842f-edd547ff1c8e" class="" dir="auto">I built a path tracer for 3D rendering sequentially on the CPU and parallelized ray generation, intersection testing, and pixel coloring using CUDA on NVIDIA GPUs. The targeted optimizations for this path tracer were (1) bounding volume hierarchy (BVH) traversal and (2) active ray compaction.</p>
+<h2 id="433166fd-1468-80ed-b67e-eef22ed34fb3" class="" dir="auto">Background</h2>
+<h3 id="433166fd-1468-80fb-ad3d-ed26185455c9" class="" dir="auto">Path Tracing</h3>
+<p id="433166fd-1468-800f-8d99-fba49ff136c0" class="" dir="auto">Path tracing is a form of ray tracing used to model the behavior of light more accurately than classical ray tracing. Instead of calculating the behavior of rays directly from a light source like classical ray tracing, path tracing shoots rays out from the camera, calculating color when the ray has reached a maximum number of bounces or when the ray hits a light source.</p>
+<p id="433166fd-1468-80ec-a24b-d267143da9c7" class="" dir="auto">The classic version of path tracing computes a semi-random bounce direction when a ray intersects a surface, biased in the direction of the surface normal for better model of light behavior. As a result, path tracing can capture a realistic amount of <strong>indirect illumination, </strong>which is a result of light bouncing of objects and back to the camera. Thus, we can achieve accurate <strong>global illumination</strong>, which requires precise modeling of indirect and direct illumination.</p>
+<figure id="433166fd-1468-805c-b91f-f5907edd8b0c" class="image" dir="ltr"><a href="assets/final-report/direct-and-indirect-light.png"><img style="width:653.994140625px" src="assets/final-report/direct-and-indirect-light.png" alt="Diagram comparing direct and indirect illumination" loading="lazy"/></a>
+</figure>
+<h3 id="433166fd-1468-807e-a527-f0c1fa4ea586" class="" dir="auto">Parallelization Challenge</h3>
+<p id="433166fd-1468-80f8-946d-e84127d05ed3" class="" dir="auto">Due to the amount of bounces and the randomness of their direction, there is high variance in the cost of each path (a path is a sequence of a ray and it’s bounces). For example, one path might bounce off the top of a sphere, point directly upwards, fail the sphere intersection test, and then end after 1 bounce, while another path might bounce between two spheres until it reaches the maximum number of bounces. This wouldn’t be a problem if each path was a thread on a CPU, as the thread could just pick up a new thread once terminating. However, we are running this on the GPU and GPU’s have 32-thread warps, which are SIMT. This means that each warp takes as long as it’s most costly path. To combat this warp divergence I used a method called <strong>active ray compaction </strong>which I will talk about more in the approach section.</p>
+<figure id="433166fd-1468-807c-bb18-f26de37f24d9" class="image" dir="ltr"><a href="assets/final-report/paths-by-bounce-count.png"><img style="width:653.984375px" src="assets/final-report/paths-by-bounce-count.png" alt="Ray paths through a room after one, two, and three bounces" loading="lazy"/></a>
+</figure>
+<p id="433166fd-1468-801f-a73b-dbc3a857bcba" class="" dir="auto">Another optimization for path tracing targets intersection testing and is called bounding volume hierarchy (BVH) traversal. This method is essentially a binary search for closest object that a ray will hit if it continues in it’s current direction. Normally, to find an object intersection, you need to test every object in a scene against the ray’s direction. A BVH contains bounding boxes that contain objects in a scene (in this case, spheres) where each node in the BVH contains multiple other bounding boxes, or if a leaf in the tree, than the objects themselves. This allows for quick intersection testing, but introduces a new challenge for parallel path tracing. Now nearby rays (rays that may be in the same warp) can traverse entirely different parts of the BVH tree, and thus can have poor memory locality and cause inefficient memory accessing.</p>
+<h2 id="433166fd-1468-80a1-88fd-dd04d2adb4ab" class="" dir="auto">Approach</h2>
+<h3 id="433166fd-1468-8049-ab62-fedc70e179d4" class="" dir="auto"><strong>Mapping Work to GPU Threads</strong>
+</h3>
+<p id="433166fd-1468-805c-bbea-c576deca5e88" class="" dir="auto">The CPU sets up the camera and uploads the scene to the GPU. In my first CUDA implementation, I assigned one thread to each pixel and used 128 threads per block. A thread uses its index to find its pixel, then traces each sample for that pixel from start to finish. Once it has traced all of its samples, it averages their colors and writes one pixel to the framebuffer. I call this the <strong>fused renderer</strong> because ray generation, intersection testing, and color calculation all happen in the same kernel.</p>
+<h3 id="433166fd-1468-8085-b1bf-e45a28cddf5a" class="" dir="auto"><strong>BVH Traversal</strong>
+</h3>
+<p id="433166fd-1468-801c-a785-f36799f4a5b8" class="" dir="auto">I build the BVH on the CPU before rendering. At each split, I look at the axis along which the sphere centers are most spread out and split the spheres into two groups at the median. I repeat this until each leaf contains one sphere. Each internal node stores a box big enough to enclose both of its children.</p>
+<p id="433166fd-1468-808b-89c9-e86eb3483ad8" class="" dir="auto">In order to combat some of memory locality issues I previously mentioned with the BVH tree, I store the tree in a flat array, with each node followed by its descendants. Each node also stores the index right after its subtree. When a ray misses a box, it can jump straight to that index and skip all the spheres inside. When it hits a box, it continues into the subtree. When it reaches a leaf, it tests the actual sphere. As soon as it finds a closer hit, it shortens the distance it needs to search. The brute-force version uses the same sphere intersection test and checks every sphere, so I could use it to verify that both versions produced the same image.</p>
+<h3 id="433166fd-1468-8063-a9b7-e38f1947d433" class="" dir="auto"><strong>Active Ray Compaction</strong>
+</h3>
+<p id="433166fd-1468-809e-b552-ea6f2ab751de" class="" dir="auto">For compaction, I start with one thread per <strong>sample</strong> instead of one thread per pixel. Each thread traces up to two ray segments in the first kernel. That gives short paths a chance to finish before I spend time putting them into a queue.</p>
+<p id="433166fd-1468-80d8-aa8d-e780789573b3" class="" dir="auto">After those first two steps, each warp checks which of its lanes still have a living path with more bounces to compute. One lane reserves enough adjacent spots in the queue for all of them and the surviving lanes write their paths into those spots. Each queued path carries its current ray, its color multiplier, its random number state, its remaining bounce count, and where its result belongs.</p>
+<p id="433166fd-1468-804d-87d3-d9da6faa8fd8" class="" dir="auto">The CPU reads back the queue size and launches the next bounce with just enough threads to cover the live paths. Paths that finish write their result to their original sample slot, and paths that survive go into a second queue. The two queues swap roles until no paths are left. A final kernel averages the sample colors for each pixel in the same order as the fused renderer. The queue writes, count readbacks, and extra kernel launches all add overhead, so I included them in the frame timings.</p>
+<p id="433166fd-1468-8079-a7ef-feaefe4aa14f" class="" dir="auto">A simple architecture diagram:</p>
+<figure id="433166fd-1468-8062-847c-d7e2a5e1e1f7" class="image" dir="ltr"><a href="assets/final-report/renderer-architecture.png"><img style="width:2940px" src="assets/final-report/renderer-architecture.png" alt="CPU setup, GPU tracing and framebuffer, CPU image output, and the optional ray queue" loading="lazy"/></a>
+</figure>
+<h2 id="433166fd-1468-8037-a95b-f9672a41b4d4" class="" dir="auto">Results</h2>
+<p id="433166fd-1468-8064-a669-f75f78a63ce5" class="" dir="auto">I ran 48 workloads on an RTX 2080, using the sphere count, depth limit, and samples per pixel as the parameters for testing. I kept the resolution at 320 × 180 and used 128 threads per block. The numbers below are medians of seven timed frames after three warm-up frames. Frame time includes rendering through the framebuffer download, including queue processing for compaction. All versions produced the same image for each workload.</p>
+<p id="433166fd-1468-8052-8372-c54966eab687" class="" dir="auto"><strong>When the BVH Paid Off</strong>
+</p>
+<p id="433166fd-1468-80a0-a2e0-e657809e3298" class="" dir="auto">With 65 spheres, 8 samples per pixel, and a depth limit of 8, brute force took <strong>20.25 ms</strong> and the fused BVH took <strong>41.10 ms</strong>. There were fewer sphere tests with the BVH, but checking the boxes and deciding where to go in the tree ended up taking more time than it saved on this scene. With the same settings, the BVH started to pull ahead at 257 spheres. At 1,025 spheres, it took <strong>96.85 ms</strong>, compared with <strong>261.32 ms</strong> for brute force. There were enough spheres to skip that it was worth walking the tree.</p>
+<figure id="433166fd-1468-8023-a5aa-eae504511a00" class="image" dir="ltr"><a href="assets/final-report/bvh-scene-size.png"><img style="width:2940px" src="assets/final-report/bvh-scene-size.png" alt="Brute-force and BVH frame times for 65 and 1,025 spheres" loading="lazy"/></a>
+</figure>
+<p id="433166fd-1468-8065-b6a7-cc838c218eca" class="" dir="auto"><strong>When Active Ray Compaction Helped</strong>
+</p>
+<p id="433166fd-1468-803c-a578-e0dbb35c2065" class="" dir="auto">On the 65-sphere scene at 8 samples per pixel, a depth limit of 2 allows at most the camera ray and one bounced ray. This means every path finished in the first kernel. The per-sample version and compaction with reused queues both took <strong>13.29 ms</strong>, since there were no surviving paths to pack into another launch.</p>
+<p id="433166fd-1468-8017-a018-ef2b2169333a" class="" dir="auto">At a depth limit of 8, about <strong>17%</strong> of the paths made it to a second bounce. The fused version took <strong>41.10 ms</strong>, and giving every sample its own thread brought that down to <strong>36.90 ms</strong>. Packing the rays that were still bouncing brought it down to <strong>19.82 ms</strong>, a <strong>2.07× speedup</strong> over the fused version. Since giving each sample its own thread only saved a few milliseconds, most of the improvement came from what happened after the first launch.</p>
+<figure id="433166fd-1468-807d-ac58-d0dd478fbe26" class="image" dir="ltr"><a href="assets/final-report/compaction-depth.png"><img style="width:720px" src="assets/final-report/compaction-depth.png" alt="Frame times for fused, sample-parallel, and compacted scheduling at two depth limits" loading="lazy"/></a>
+</figure>
+<p id="433166fd-1468-8087-b311-c29f51352bf8" class="" dir="auto"><strong>Effect of Samples per Pixel</strong>
+</p>
+<p id="433166fd-1468-8046-976b-ff775780775c" class="" dir="auto">I kept the scene at 65 spheres and the depth limit at 8, then increased the samples per pixel from 1 to 8 to 32. The average path still took about <strong>0.93 bounces</strong>, so I was mostly giving the GPU more paths to trace. At 1 sample per pixel, compaction cut frame time from <strong>5.45 to 3.75 ms</strong>. At 32 samples per pixel, it cut the time from <strong>162.65 to 75.07 ms</strong>. The speedup increased from <strong>1.45× to 2.17×</strong>. I think this is because the cost of setting up and processing the queues matters less when there is more rendering work in each frame.</p>
+<figure id="433166fd-1468-80b4-80e4-c346dee62fc9" class="image" dir="ltr"><a href="assets/final-report/samples-per-pixel.png"><img style="width:720px" src="assets/final-report/samples-per-pixel.png" alt="Fused and compacted BVH frame times at one, eight, and 32 samples per pixel" loading="lazy"/></a>
+</figure>
+<p id="433166fd-1468-80e1-b91f-deabf22b2fe4" class="" dir="auto"><strong>What Limited the Speedup?</strong>
+</p>
+<p id="433166fd-1468-8067-9e09-f305d12a3c04" class="" dir="auto"><strong>BVH arithmetic and memory access.</strong> The original box test did the same divisions every time a ray reached another node. In a separate 65-sphere test, I calculated the reciprocals once per ray and reused them, which cut BVH kernel time from <strong>42.21 to 21.72 ms</strong>. The amount of global-load traffic was almost the same, so this showed that the repeated divisions were a big part of the cost. The profiler also showed that BVH loads touched <strong>1.78 memory sectors per request</strong>, compared with <strong>1.03</strong> for brute force. The BVH had a higher share of warp cycles waiting on loads, and DRAM throughput stayed at or below <strong>0.02% of peak</strong>. Based on this, I think the less predictable memory accesses also made traversal slower.</p>
+<p id="433166fd-1468-8024-a53d-d16b9925049c" class="" dir="auto"><strong>Warp utilization and queue costs.</strong> Since each bounce depends on the last one, I had to find more parallel work across paths. I think compaction helped because it gave more lanes a ray to work on after the short paths finished. I counted how many paths were left at each depth. To measure how busy each warp was, I would need to count its active lanes separately. The queues also had a cost. At a depth limit of 8, allocating and freeing them on every frame increased the compacted time from <strong>19.82 to 22.30 ms</strong>. At a depth limit of 2, that was enough to make one-shot compaction slower than the fused version.</p>
+<p id="433166fd-1468-805a-b4dc-e30ef032ce3b" class="" dir="auto"><strong>Framebuffer transfer.</strong> In the 65-sphere tests, the frame time through the download was about <strong>0.04 ms</strong> longer than the render interval measured with CUDA events. The final image copy fits within that small gap. Reading the queue count back to the CPU between launches was already part of the measured render interval.</p>
+<h3 id="433166fd-1468-80cf-b14c-f81944c4f8ff" class="" dir="auto">Results Conclusion</h3>
+<figure id="433166fd-1468-805d-8348-d8e4dbdd58ea" class="image" dir="ltr"><a href="assets/final-report/overall-speedup.png"><img style="width:2550px" src="assets/final-report/overall-speedup.png" alt="CPU brute force at 1×, CUDA BVH at 16.3×, and CUDA BVH with compaction at 35.0×" loading="lazy"/></a>
+</figure>
+<p id="433166fd-1468-803a-b0b1-d848c31c0c11" class="" dir="auto"> </p>
+<h2 id="433166fd-1468-80bb-a76f-cf99e37b5f58" class="" dir="auto">References</h2>
+<ol type="1" id="433166fd-1468-808a-8cf9-e8c58f7b4a49" class="numbered-list" start="1" dir="auto">
+<li>Peter Shirley, Trevor David Black, and Steve Hollasch. <em>Ray Tracing in One Weekend</em>. Version 4.0.2, 2025. <a href="https://raytracing.github.io/books/RayTracingInOneWeekend.html">Book</a>
+</li>
+</ol>
+<ol type="1" id="433166fd-1468-8023-99f4-fa87b7dcd7a2" class="numbered-list" start="2" dir="auto">
+<li>Tero Karras. “Thinking Parallel, Part II: Tree Traversal on the GPU.” NVIDIA Technical Blog, 2012. <a href="https://developer.nvidia.com/blog/thinking-parallel-part-ii-tree-traversal-gpu/">Article</a>
+</li>
+</ol>
+<ol type="1" id="433166fd-1468-8047-addd-da6f287b08d0" class="numbered-list" start="3" dir="auto">
+<li>NVIDIA. <em>CUDA C++ Programming Guide</em>. CUDA Toolkit 11.7. <a href="https://docs.nvidia.com/cuda/archive/11.7.0/cuda-c-programming-guide/index.html">Programming guide</a>
+</li>
+</ol>
+<ol type="1" id="433166fd-1468-80b1-9532-f1b7fa8af340" class="numbered-list" start="4" dir="auto">
+<li>NVIDIA. <em>Nsight Compute Profiling Guide</em>. <a href="https://docs.nvidia.com/nsight-compute/ProfilingGuide/">Profiling guide</a>
+</li>
+</ol>
+<h2 id="433166fd-1468-80e2-b25e-ed52c89598dc" class="" dir="auto">Renders</h2>
+<h3 id="433166fd-1468-80d5-ad18-c3c2470fadfa" class="" dir="auto">Many Spheres (CPU)</h3>
+<p id="433166fd-1468-8012-b01e-d9e3f555418e" class="" dir="auto">The CPU version includes more materials and features than the GPU, because my focus was on parallel performance and not cool graphics features. However, this is still a cool render! (though it took about 10 minutes).</p>
+<figure id="433166fd-1468-80b8-a97b-fb158b87860c" class="image" dir="ltr"><a href="assets/final-report/cpu-many-spheres.png"><img style="width:703.9921875px" src="assets/final-report/cpu-many-spheres.png" alt="Sequential CPU render of a field of diffuse, mirrored, and transparent spheres" loading="lazy"/></a>
+</figure>
+<h3 id="433166fd-1468-8082-b3f4-fab6600b38e1" class="" dir="auto">Few Spheres (GPU)</h3>
+<p id="433166fd-1468-80bb-bb19-e246942ff573" class="" dir="auto">You can see the change in quality between the CPU version and this one. This one also took 30 ms to render instead of 10 minutes!</p>
+<figure id="433166fd-1468-80ef-abb0-fbee6f2bbe4d" class="image" dir="ltr"><a href="assets/final-report/gpu-small-gallery.png"><img style="width:704px" src="assets/final-report/gpu-small-gallery.png" alt="CUDA gallery with a silver mirror above several diffuse spheres" loading="lazy"/></a>
+</figure>
+<h3 id="433166fd-1468-80a8-9936-f6a7299311ef" class="" dir="auto">Many Spheres (GPU)</h3>
+<p id="433166fd-1468-80fc-bd1a-c259a9500432" class="" dir="auto">This one has many spheres and took only 60 ms:</p>
+<figure id="433166fd-1468-8041-b2c9-c709d961ba58" class="image" dir="ltr"><a href="assets/final-report/gpu-dense-gallery.png"><img style="width:704px" src="assets/final-report/gpu-dense-gallery.png" alt="CUDA gallery with diffuse spheres and several small and large metallic spheres" loading="lazy"/></a>
+</figure>
+</div>
+</article>
 <details id="proposal">
 <summary>Project proposal</summary>
 <section id="summary">
