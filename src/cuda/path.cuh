@@ -50,6 +50,24 @@ RT_HOST_DEVICE inline color sky_color(const ray& r) {
     return (1.0 - t) * color(1.0, 1.0, 1.0) + t * color(0.5, 0.7, 1.0);
 }
 
+RT_HOST_DEVICE inline bool scatter_surface(const Sphere& sphere, const vec3& incident,
+                                            const vec3& normal, std::uint32_t& state,
+                                            vec3& direction) {
+    if (sphere.material == MaterialKind::metal) {
+        direction = reflect(unit_vector(incident), normal);
+        if (sphere.fuzz > 0.0) {
+            direction += std::fmin(sphere.fuzz, 1.0) * random_unit_vector(state);
+        }
+        return dot(direction, normal) > 0.0;
+    }
+
+    direction = normal + random_unit_vector(state);
+    if (direction.near_zero()) {
+        direction = normal;
+    }
+    return true;
+}
+
 // Return true if the path scattered. On termination, write its sample contribution.
 template <bool count_traversal = false>
 RT_HOST_DEVICE inline bool advance_path(PathState& path, SceneView scene, BvhView bvh,
@@ -78,8 +96,12 @@ RT_HOST_DEVICE inline bool advance_path(PathState& path, SceneView scene, BvhVie
     const point3 hit_point = r.at(hit.t);
     const vec3 outward_normal = (hit_point - sphere.center) / sphere.radius;
     const vec3 normal = dot(r.direction(), outward_normal) < 0 ? outward_normal : -outward_normal;
-    const vec3 scatter_direction = normal + random_unit_vector(path.random_state);
-    path.current_ray = ray(hit_point, scatter_direction.near_zero() ? normal : scatter_direction);
+    vec3 scatter_direction;
+    if (!scatter_surface(sphere, r.direction(), normal, path.random_state, scatter_direction)) {
+        contribution = color();
+        return false;
+    }
+    path.current_ray = ray(hit_point, scatter_direction);
     path.throughput = path.throughput * sphere.albedo;
     return true;
 }

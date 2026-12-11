@@ -5,10 +5,14 @@
 
 #include <array>
 
+enum class MaterialKind { diffuse, metal };
+
 struct Sphere {
     point3 center;
     double radius;
     color albedo;
+    MaterialKind material = MaterialKind::diffuse;
+    double fuzz = 0.0;
 };
 
 inline std::array<Sphere, 3> demo_spheres() {

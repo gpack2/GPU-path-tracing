@@ -2,6 +2,7 @@
 
 #include "cuda/bvh_builder.h"
 #include "cuda/compaction.cuh"
+#include "cuda/gallery.h"
 #include "cuda/render.cuh"
 #include "cuda/scene.cuh"
 #include "shared/common.h"
@@ -66,21 +67,25 @@ bool render_with_bvh(std::vector<uchar3>& pixels, RenderSettings settings,
 int main(int argc, char* argv[]) {
     bool use_bvh = true;
     bool compacted = false;
+    bool gallery = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--brute-force") == 0) {
             use_bvh = false;
         } else if (std::strcmp(argv[i], "--compacted") == 0) {
             compacted = true;
+        } else if (std::strcmp(argv[i], "--gallery") == 0) {
+            gallery = true;
         } else {
-            std::cerr << "Usage: " << argv[0] << " [--brute-force] [--compacted]\n";
+            std::cerr << "Usage: " << argv[0] << " [--gallery] [--brute-force] [--compacted]\n";
             return 1;
         }
     }
 
     constexpr RenderSettings settings{160, 90, 32, 8};
 
-    const Camera camera = make_camera(settings);
-    const auto spheres = demo_spheres();
+    const Camera camera = gallery ? gallery_camera(settings) : make_camera(settings);
+    const auto demo = demo_spheres();
+    const auto spheres = gallery ? gallery_spheres() : std::vector<Sphere>(demo.begin(), demo.end());
     const int sphere_count = static_cast<int>(spheres.size());
     const auto scene_bytes = spheres.size() * sizeof(Sphere);
     const auto nodes = use_bvh ? build_bvh(spheres.data(), sphere_count) : std::vector<BvhNode>{};
