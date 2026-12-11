@@ -4,8 +4,8 @@
 
 15-418 project proposal by Gabe Pacella (gpacell2).
 
-Website: https://gpack2.github.io/15418-final-project/
+[Project website](https://gpack2.github.io/GPU-path-tracing/) · [Final report (PDF)](https://gpack2.github.io/GPU-path-tracing/final-report.pdf)
 
-The entire website is index.html. GitHub Pages publishes main from the repository root. No build step or dependencies.
+GitHub Pages publishes the project website from the repository root.
 
 The proposal source is in proposal.md.

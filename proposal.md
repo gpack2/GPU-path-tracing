@@ -6,7 +6,7 @@ A Path Tracing Renderer using CUDA - Gabe Pacella (gpacell2)
 
 ## URL:
 
-https://gpack2.github.io/15418-final-project/
+https://gpack2.github.io/GPU-path-tracing/
 
 ## Summary:
 

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>A Path Tracing Renderer using CUDA — 15-418 Project Proposal</title>
+<title>A Path Tracing Renderer using CUDA — 15-418 Final Project</title>
+<link rel="canonical" href="https://gpack2.github.io/GPU-path-tracing/">
 <style>
 body { margin: 40px auto; padding: 0 20px; max-width: 850px; background: #fff; color: #000; font: 16px/1.6 Arial, sans-serif; }
 h1 { font-size: 30px; line-height: 1.2; margin-bottom: 8px; }
@@ -22,8 +23,14 @@ tbody th { white-space: nowrap; }
 <body>
 <main>
 <h1>A Path Tracing Renderer using CUDA</h1>
-<p>15-418 Project Proposal<br>Gabe Pacella (gpacell2)</p>
-<p>Project URL: <a href="https://gpack2.github.io/15418-final-project/">https://gpack2.github.io/15418-final-project/</a></p>
+<p>15-418 Final Project<br>Gabe Pacella (gpacell2)</p>
+<p><a href="https://gpack2.github.io/GPU-path-tracing/">https://gpack2.github.io/GPU-path-tracing/</a></p>
+<section id="final-report">
+<h2>Final report</h2>
+<p><a href="final-report.pdf">Read the final report (PDF)</a></p>
+</section>
+<details id="proposal">
+<summary>Project proposal</summary>
 <section id="summary">
 <h2>Summary</h2>
 <p>I am going to implement a GPU-accelerated path tracer using CUDA and C++, running on the NVIDIA GPUs in the GHC computers. The implementation will parallelize ray generation, intersection testing using bounding volume hierarchy (BVH) traversal, and light transport across thousands of rays.</p>
@@ -96,6 +103,7 @@ tbody th { white-space: nowrap; }
 <li>Prepare the final report, poster, and optional live demo for the parallelism competition</li>
 </ul>
 </section>
+</details>
 </main>
 </body>
 </html>
